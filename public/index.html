@@ -3,12 +3,49 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI SpillGuard Pro – oil spill detection for satellite and SAR imagery</title>
-  <meta name="description" content="Segment oil spills, look-alikes and ship wakes in satellite, SAR and aerial scenes. A U-Net model runs in your browser; images never leave your device." />
+  <title>Oil Spill Detection in Your Browser | AI SpillGuard Pro</title>
+  <meta name="description" content="Free oil spill detection tool: a U-Net deep learning model segments oil spills, look-alikes and ships in satellite, SAR and aerial images. Runs in your browser, no upload." />
+  <link rel="canonical" href="https://spillgaurdpro.vercel.app/" />
   <meta name="theme-color" content="#14232e" />
-  <meta property="og:title" content="AI SpillGuard Pro" />
-  <meta property="og:description" content="Oil spill segmentation for SAR imagery, running entirely in the browser." />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AI SpillGuard Pro" />
+  <meta property="og:url" content="https://spillgaurdpro.vercel.app/" />
+  <meta property="og:title" content="Oil spill detection that runs in your browser" />
+  <meta property="og:description" content="A U-Net segments oil spills, look-alikes and ships in every pixel of satellite, SAR and aerial images. No server, no upload." />
+  <meta property="og:image" content="https://spillgaurdpro.vercel.app/og.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="AI SpillGuard Pro: an aerial harbour scene with oil spill regions highlighted in magenta next to its four-class segmentation mask" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Oil spill detection that runs in your browser" />
+  <meta name="twitter:description" content="A U-Net segments oil spills, look-alikes and ships in every pixel. No server, no upload." />
+  <meta name="twitter:image" content="https://spillgaurdpro.vercel.app/og.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "AI SpillGuard Pro",
+    "url": "https://spillgaurdpro.vercel.app/",
+    "description": "Oil spill detection in the browser. A U-Net with a ResNet34 encoder segments oil spills, look-alikes and ships or wakes in satellite, SAR and aerial images using ONNX Runtime Web; images never leave the device.",
+    "applicationCategory": "ScientificApplication",
+    "operatingSystem": "Any (modern web browser)",
+    "browserRequirements": "Requires WebAssembly",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "image": "https://spillgaurdpro.vercel.app/og.png",
+    "screenshot": "https://spillgaurdpro.vercel.app/og.png",
+    "featureList": [
+      "Four-class semantic segmentation: background, oil spill, look-alike, ship or wake",
+      "Configurable coverage thresholds with warning and critical alerts",
+      "Overlay, mask and JSON report downloads",
+      "Scan history with CSV and JSON export",
+      "PNG, JPEG, BMP and 8-bit, 16-bit or float TIFF input"
+    ],
+    "license": "https://opensource.org/licenses/MIT",
+    "author": { "@type": "Person", "name": "Prem Chand", "url": "https://github.com/Premchand006" },
+    "codeRepository": "https://github.com/Premchand006/spillguard-oil-spill-detection"
+  }
+  </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />

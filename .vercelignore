@@ -2,3 +2,4 @@ tests
 tools
 *.md
 package.json
+docs
