@@ -1,0 +1,12 @@
+{
+  "name": "spillguard-web",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Oil spill segmentation for SAR imagery, running in the browser with ONNX Runtime Web.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "dev": "python -m http.server 8080 --directory public"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI SpillGuard Pro – oil spill detection for satellite and SAR imagery</title>
+  <meta name="description" content="Segment oil spills, look-alikes and ship wakes in satellite, SAR and aerial scenes. A U-Net model runs in your browser; images never leave your device." />
+  <meta name="theme-color" content="#14232e" />
+  <meta property="og:title" content="AI SpillGuard Pro" />
+  <meta property="og:description" content="Oil spill segmentation for SAR imagery, running entirely in the browser." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="modulepreload" href="vendor/ort/ort.wasm.min.mjs" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#mark" /></svg>
+      <div>
+        <p class="brand-name">AI SpillGuard Pro</p>
+        <p class="brand-sub">Oil spill segmentation for satellite and SAR imagery</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" id="tab-detect" aria-controls="panel-detect" aria-selected="true">Detection</button>
+      <button class="tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">History <span class="count" id="historyCount" hidden></span></button>
+      <button class="tab" role="tab" id="tab-api" aria-controls="panel-api" aria-selected="false" tabindex="-1">API</button>
+    </nav>
+    <p class="engine" id="engine" data-state="loading"><span class="dot" aria-hidden="true"></span><span id="engineText">Loading model…</span></p>
+  </header>
+
+  <main id="main">
+    <!-- ============ Detection ============ -->
+    <section class="panel panel-detect" id="panel-detect" role="tabpanel" aria-labelledby="tab-detect">
+      <h1 class="visually-hidden">Oil spill detection</h1>
+
+      <div class="work">
+        <!-- Hero: the scene frame. Empty state doubles as the drop target. -->
+        <div class="frame" id="frame">
+          <div class="frame-inner">
+            <div class="drop" id="drop">
+              <input type="file" id="file" accept=".png,.jpg,.jpeg,.tif,.tiff,.bmp,image/png,image/jpeg,image/tiff,image/bmp" class="visually-hidden" tabindex="-1" aria-label="Image to analyse" />
+              <h2 class="drop-title">Drop a scene to map oil on the water</h2>
+              <p class="drop-copy">Satellite, SAR or aerial imagery. The model labels every pixel as oil spill, look-alike, ship or wake, or background. It runs in this browser, so the image never leaves your device.</p>
+              <p><button type="button" class="btn btn-primary" id="choose">Choose an image</button></p>
+              <p class="drop-meta">PNG, JPG, TIFF (8, 16-bit or float) or BMP, up to 200 MB</p>
+            </div>
+
+            <div class="busy" id="busy" hidden>
+              <p class="busy-title" id="busyTitle">Analysing scene…</p>
+              <div class="meter" role="progressbar" aria-labelledby="busyTitle" aria-valuemin="0" aria-valuemax="100" id="meter"><span id="meterBar"></span></div>
+              <p class="busy-note" id="busyNote"></p>
+            </div>
+
+            <div class="views" id="views" hidden>
+              <figure class="view view-main">
+                <canvas id="cvOverlay" aria-label="Scene with detected classes overlaid"></canvas>
+                <figcaption id="capOverlay">Overlay</figcaption>
+              </figure>
+              <figure class="view">
+                <canvas id="cvOriginal" aria-label="Original scene"></canvas>
+                <figcaption id="capOriginal">Original</figcaption>
+              </figure>
+              <figure class="view">
+                <canvas id="cvMask" aria-label="Segmentation mask"></canvas>
+                <figcaption>Mask, 4 classes</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <div id="results" hidden>
+          <div class="status" id="status" role="status"></div>
+
+          <div class="grid-2">
+            <section class="block" aria-labelledby="h-coverage">
+              <h2 id="h-coverage">Coverage</h2>
+              <div id="coverage" class="chart"></div>
+            </section>
+
+            <section class="block" aria-labelledby="h-classes">
+              <h2 id="h-classes">Pixel counts</h2>
+              <table class="data">
+                <caption class="visually-hidden">Pixels per class at the model's 256 × 256 resolution</caption>
+                <thead><tr><th scope="col">Class</th><th scope="col" class="num">Coverage</th><th scope="col" class="num">Pixels</th></tr></thead>
+                <tbody id="classRows"></tbody>
+              </table>
+              <p class="hint">Counted on the 256 × 256 model output, as in the original app.</p>
+            </section>
+          </div>
+
+          <details class="block details">
+            <summary>Scene and model details</summary>
+            <dl class="facts" id="facts"></dl>
+          </details>
+
+          <div class="actions">
+            <button type="button" class="btn" id="dlOverlay">Download overlay</button>
+            <button type="button" class="btn" id="dlMask">Download mask</button>
+            <button type="button" class="btn" id="dlReport">Download report</button>
+            <button type="button" class="btn btn-quiet" id="another">Analyse another scene</button>
+          </div>
+        </div>
+
+        <details class="block details guide" id="guide">
+          <summary>How to read the result</summary>
+          <dl class="classes">
+            <div><dt><i class="swatch" style="--c:#ff007c"></i>Oil spill</dt><dd>The main target. Coverage above the oil threshold raises the top-priority alert.</dd></div>
+            <div><dt><i class="swatch" style="--c:#ffcc33"></i>Look-alike</dt><dd>Surfaces that resemble an oil spill but are not one.</dd></div>
+            <div><dt><i class="swatch" style="--c:#33ddff"></i>Ship / wake</dt><dd>Vessel activity and wake patterns.</dd></div>
+            <div><dt><i class="swatch" style="--c:#000000"></i>Background</dt><dd>Everything else in the scene. Never tinted in the overlay.</dd></div>
+          </dl>
+          <p class="hint">Coverage is the share of the scene in each class. Adjust thresholds and overlay settings at any time; the result updates without re-running the model.</p>
+        </details>
+      </div>
+
+      <aside class="rail" aria-label="Analysis settings">
+        <form id="settings" class="settings" autocomplete="off">
+          <fieldset>
+            <legend>Alert thresholds</legend>
+            <p class="hint">Raise an alert when a class covers more of the scene than this. Above twice the value is critical.</p>
+            <div class="range">
+              <label for="th-oil">Oil spill</label>
+              <output for="th-oil" id="th-oil-out">5.0%</output>
+              <input type="range" id="th-oil" name="Oil Spill" min="0" max="50" step="0.5" value="5" />
+            </div>
+            <div class="range">
+              <label for="th-look">Look-alike</label>
+              <output for="th-look" id="th-look-out">10.0%</output>
+              <input type="range" id="th-look" name="Look-alike" min="0" max="50" step="0.5" value="10" />
+            </div>
+            <div class="range">
+              <label for="th-ship">Ship / wake</label>
+              <output for="th-ship" id="th-ship-out">3.0%</output>
+              <input type="range" id="th-ship" name="Ship/Wake" min="0" max="50" step="0.5" value="3" />
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Overlay</legend>
+            <div class="range">
+              <label for="alpha">Opacity</label>
+              <output for="alpha" id="alpha-out">0.45</output>
+              <input type="range" id="alpha" min="0" max="1" step="0.05" value="0.45" />
+            </div>
+            <label class="check"><input type="checkbox" id="contours" checked /> Outline regions</label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Show classes</legend>
+            <label class="check"><input type="checkbox" name="class" value="1" checked /><i class="swatch" style="--c:#ff007c"></i> Oil spill</label>
+            <label class="check"><input type="checkbox" name="class" value="2" checked /><i class="swatch" style="--c:#ffcc33"></i> Look-alike</label>
+            <label class="check"><input type="checkbox" name="class" value="3" checked /><i class="swatch" style="--c:#33ddff"></i> Ship / wake</label>
+            <label class="check"><input type="checkbox" name="class" value="0" /><i class="swatch" style="--c:#000000"></i> Background <span class="hint-inline">(never tinted)</span></label>
+          </fieldset>
+
+          <fieldset>
+            <legend>History</legend>
+            <label class="check"><input type="checkbox" id="autosave" checked /> Save each scan to history</label>
+            <p class="hint">Saved in this browser only.</p>
+          </fieldset>
+        </form>
+      </aside>
+    </section>
+
+    <!-- ============ History ============ -->
+    <section class="panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="panel-head">
+        <h1>History</h1>
+        <div class="actions" id="historyActions" hidden>
+          <button type="button" class="btn" id="exportCsv">Export CSV</button>
+          <button type="button" class="btn" id="exportJson">Export JSON</button>
+          <button type="button" class="btn btn-danger" id="clearHistory">Clear history</button>
+        </div>
+      </div>
+      <div id="historyBody"></div>
+    </section>
+
+    <!-- ============ API ============ -->
+    <section class="panel panel-api" id="panel-api" role="tabpanel" aria-labelledby="tab-api" hidden>
+      <h1>Use the model in your own code</h1>
+      <p class="lede">This site has no server: the browser downloads <a href="model/spillguard.int8.onnx" download>spillguard.int8.onnx</a> and runs it locally. Use the same file anywhere ONNX Runtime runs.</p>
+
+      <dl class="facts facts-wide">
+        <div><dt>Architecture</dt><dd>U-Net, ResNet34 encoder</dd></div>
+        <div><dt>Input</dt><dd><code>input</code>, float32 [1, 3, 256, 256], RGB scaled to 0–1</dd></div>
+        <div><dt>Output</dt><dd><code>logits</code>, float32 [1, 4, 256, 256]; take argmax over axis 1</dd></div>
+        <div><dt>Classes</dt><dd>0 background, 1 oil spill, 2 look-alike, 3 ship / wake</dd></div>
+        <div><dt>Format</dt><dd>ONNX opset 17, dynamic int8 quantisation, 24.6 MB</dd></div>
+        <div><dt>Resize</dt><dd>Bilinear (<code>cv2.INTER_LINEAR</code>) to 256 × 256 before inference</dd></div>
+      </dl>
+
+      <h2>Python</h2>
+      <pre class="code"><code>import cv2
+import numpy as np
+import onnxruntime as ort
+
+CLASSES = ["Background", "Oil Spill", "Look-alike", "Ship/Wake"]
+session = ort.InferenceSession("spillguard.int8.onnx", providers=["CPUExecutionProvider"])
+
+image = cv2.cvtColor(cv2.imread("scene.png"), cv2.COLOR_BGR2RGB)
+x = cv2.resize(image, (256, 256), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255.0
+logits = session.run(None, {"input": x.transpose(2, 0, 1)[None]})[0]
+mask = logits.argmax(axis=1)[0]
+
+coverage = {name: float((mask == i).mean() * 100) for i, name in enumerate(CLASSES)}
+print(coverage)</code></pre>
+
+      <h2>JavaScript</h2>
+      <pre class="code"><code>import * as ort from "onnxruntime-web";
+
+const session = await ort.InferenceSession.create("spillguard.int8.onnx");
+// pixels: Float32Array of length 3 * 256 * 256, planar RGB in 0–1
+const input = new ort.Tensor("float32", pixels, [1, 3, 256, 256]);
+const { logits } = await session.run({ input });
+// logits.data holds 4 planes of 256 * 256; the class per pixel is the plane with the largest value</code></pre>
+
+      <h2>REST service</h2>
+      <p>To expose the model over HTTP, wrap it in a small FastAPI app and host it on any container platform.</p>
+      <pre class="code"><code>from io import BytesIO
+
+import cv2
+import numpy as np
+import onnxruntime as ort
+from fastapi import FastAPI, File, UploadFile
+from PIL import Image
+
+CLASSES = ["Background", "Oil Spill", "Look-alike", "Ship/Wake"]
+THRESHOLDS = {"Oil Spill": 5.0, "Look-alike": 10.0, "Ship/Wake": 3.0}
+
+app = FastAPI(title="SpillGuard API")
+session = ort.InferenceSession("spillguard.int8.onnx")
+
+@app.post("/api/v1/detect")
+async def detect(file: UploadFile = File(...)):
+    image = np.array(Image.open(BytesIO(await file.read())).convert("RGB"))
+    x = cv2.resize(image, (256, 256), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255.0
+    mask = session.run(None, {"input": x.transpose(2, 0, 1)[None]})[0].argmax(axis=1)[0]
+    stats = {n: {"count": int((mask == i).sum()), "percentage": float((mask == i).mean() * 100)}
+             for i, n in enumerate(CLASSES)}
+    alerts = [{"class": n, "percentage": stats[n]["percentage"], "threshold": t,
+               "severity": "CRITICAL" if stats[n]["percentage"] > 2 * t else "WARNING"}
+              for n, t in THRESHOLDS.items() if stats[n]["percentage"] > t]
+    return {"filename": file.filename, "image_size": image.shape[:2],
+            "statistics": stats, "alerts": alerts, "alert_count": len(alerts)}
+
+@app.get("/api/v1/health")
+async def health():
+    return {"status": "ok"}</code></pre>
+      <pre class="code"><code>curl -F "file=@scene.png" http://localhost:8000/api/v1/detect</code></pre>
+
+      <h2>Report format</h2>
+      <p><b>Download report</b> on the detection page saves this JSON.</p>
+      <pre class="code"><code>{
+  "timestamp": "2026-12-10T09:30:00.000Z",
+  "image": "scene.png",
+  "image_size": [1250, 650],
+  "statistics": {
+    "Background": { "count": 59122, "percentage": 90.21 },
+    "Oil Spill":  { "count": 4381,  "percentage": 6.68 },
+    "Look-alike": { "count": 1771,  "percentage": 2.70 },
+    "Ship/Wake":  { "count": 262,   "percentage": 0.40 }
+  },
+  "alerts": [
+    { "class": "Oil Spill", "percentage": 6.68, "threshold": 5, "severity": "WARNING",
+      "priority": 1, "message": "Oil Spill covers 6.68% of the scene (threshold 5.0%)" }
+  ],
+  "settings": { "thresholds": { … }, "overlay_opacity": 0.45, "classes_shown": [1, 2, 3], "outlines": true },
+  "model": { … }
+}</code></pre>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>AI SpillGuard Pro 1.1. U-Net with ResNet34 encoder, four classes, inference in the browser.</p>
+    <p><a href="https://github.com/Premchand006/AI_SpillGaurd_Pro">Original Streamlit version on GitHub</a></p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="14.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <path d="M16 1.5v4M16 26.5v4M1.5 16h4M26.5 16h4" stroke="currentColor" stroke-width="1.5" />
+      <path d="M9.5 18.5c2-3.5 5.5-5 9-4.2 2.4.6 3.8 2.3 3.4 4-.5 2-3.2 2.8-6 2.4-2.2-.3-4.4.2-6.4-2.2Z" fill="#ff007c" />
+    </symbol>
+  </svg>
+</body>
+</html>

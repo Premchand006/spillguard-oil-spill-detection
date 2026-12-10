@@ -1,39 +1,27 @@
 """
-Convert the trained AI SpillGuard PyTorch model (U-Net + ResNet34) to ONNX.
+Convert the trained PyTorch checkpoint (U-Net + ResNet34) to ONNX for the web app.
 
-This produces a browser-runnable model so inference can run client-side via
-ONNX Runtime Web on a static Vercel deployment (no Python backend needed).
+    pip install torch segmentation-models-pytorch==0.3.3 onnx onnxruntime
+    python tools/convert_to_onnx.py path/to/best_model.pth
 
-Output: Vercel_version/model/spillguard.onnx
-        Vercel_version/model/spillguard.int8.onnx (quantized, smaller — shipped)
-
-Run from the project root with the venv python:
-    venv/Scripts/python.exe Vercel_version/tools/convert_to_onnx.py
+Writes public/model/spillguard.onnx (full precision, not deployed) and
+public/model/spillguard.int8.onnx (dynamic int8, the file the site loads).
+After replacing the int8 model, bump MODEL_VERSION in public/js/runtime.js so
+browsers fetch the new file instead of the cached one.
 """
 
+import argparse
 import os
-import torch
+
 import numpy as np
 import segmentation_models_pytorch as smp
+import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-OUT_DIR = os.path.join(HERE, "..", "model")
-os.makedirs(OUT_DIR, exist_ok=True)
+OUT_DIR = os.path.join(HERE, "..", "public", "model")
 
 IMG_SIZE = 256
 NUM_CLASSES = 4
-
-
-def find_model_path():
-    candidates = [
-        os.path.join(PROJECT_ROOT, "best_model.pth"),
-        os.path.join(PROJECT_ROOT, "checkpoints", "best_model.pth"),
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return c
-    raise FileNotFoundError("No best_model.pth found in project root or checkpoints/")
 
 
 def load_model(checkpoint_path):
@@ -56,7 +44,13 @@ def load_model(checkpoint_path):
 
 
 def main():
-    model_path = find_model_path()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("checkpoint", help="path to best_model.pth from the Streamlit project")
+    args = parser.parse_args()
+    if not os.path.exists(args.checkpoint):
+        raise SystemExit(f"Checkpoint not found: {args.checkpoint}")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    model_path = args.checkpoint
     print(f"Loading model from: {model_path}")
     model = load_model(model_path)
 
